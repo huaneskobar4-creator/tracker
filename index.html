@@ -1,0 +1,1973 @@
+<!DOCTYPE html>
+<html lang="uk" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Трекер калорій</title>
+    <!-- Підключення Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Шрифт Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        bgMain: '#121212',
+                        bgCard: '#1e1e1e',
+                        bgInput: '#262626',
+                        accent: '#4ade80',
+                        accentHover: '#22c55e',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #121212;
+            color: #f3f4f6;
+            font-family: 'Inter', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Прибираємо стрілки у number inputs */
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+        /* Плавний скролбар */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #121212;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #333;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center pb-10">
+
+    <!-- Головний контейнер (mobile-first) -->
+    <div class="w-full max-w-md px-4 pt-4 space-y-4">
+
+        <!-- Верхня панель: Заголовок, перемикач дат і кнопка профілю -->
+        <header class="flex items-center justify-between">
+            <div class="flex items-center space-x-2">
+                <span class="text-xl font-bold tracking-tight text-white">Трекер калорій</span>
+            </div>
+            <div class="flex items-center space-x-2">
+                <button id="btn-open-profile" class="px-3 py-1.5 rounded-xl bg-bgCard hover:bg-neutral-800 border border-neutral-800 text-xs font-medium text-neutral-300 transition flex items-center gap-1.5">
+                    <span>👤</span>
+                    <span id="header-profile-badge">Ч, 36р</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Перемикач дати -->
+        <div class="flex items-center justify-between bg-bgCard rounded-2xl p-2 border border-neutral-800/80">
+            <button id="btn-prev-day" class="w-10 h-9 flex items-center justify-center rounded-xl hover:bg-neutral-800 text-neutral-300 transition text-lg" aria-label="Попередній день">
+                ←
+            </button>
+            <div class="text-center">
+                <div id="current-date-label" class="text-sm font-semibold text-white">Сьогодні</div>
+                <div id="current-date-sub" class="text-[11px] text-neutral-400"></div>
+            </div>
+            <button id="btn-next-day" class="w-10 h-9 flex items-center justify-center rounded-xl hover:bg-neutral-800 text-neutral-300 transition text-lg" aria-label="Наступний день">
+                →
+            </button>
+        </div>
+
+        <!-- 1. Головна картка залишку калорій -->
+        <section class="bg-bgCard rounded-3xl p-5 border border-neutral-800/80 shadow-lg">
+            <p class="text-sm text-neutral-400 font-medium">Сьогодні ще можна з'їсти, ккал</p>
+            <div class="flex items-baseline justify-between mt-1 mb-3">
+                <span id="remaining-kcal" class="text-6xl font-extrabold tracking-tight text-accent transition-colors">1770</span>
+                <span id="status-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-green-500/15 text-accent">В нормі</span>
+            </div>
+
+            <!-- Прогрес-бар -->
+            <div class="w-full h-3 bg-neutral-800 rounded-full overflow-hidden mb-3">
+                <div id="kcal-progress-bar" class="h-full bg-accent rounded-full transition-all duration-300" style="width: 0%;"></div>
+            </div>
+
+            <!-- Точна розбивка -->
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-400">
+                <div id="breakdown-text">
+                    З'їдено <span id="consumed-val" class="text-white font-semibold">0</span> · 
+                    норма <span id="base-goal-val" class="text-white font-semibold">1770</span> + 
+                    кроки <span id="steps-bonus-val" class="text-accent font-semibold">0</span><span id="extra-burned-breakdown" class="hidden"> + вправи <span id="extra-burned-val" class="text-accent font-semibold">0</span></span>
+                </div>
+                <div class="text-neutral-500">
+                    Ліміт: <span id="total-allowed-val" class="text-neutral-300 font-medium">1770</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 1.1. Картка БЖВ (Білки, Жири, Вуглеводи) -->
+        <section class="bg-bgCard rounded-3xl p-4 border border-neutral-800/80">
+            <div class="grid grid-cols-3 gap-2 text-center">
+                <!-- Білки -->
+                <div class="flex flex-col items-center">
+                    <div class="relative w-20 h-20">
+                        <svg class="w-full h-full -rotate-90" viewBox="0 0 36 36">
+                            <circle cx="18" cy="18" r="15.5" fill="none" stroke="#262626" stroke-width="3.2"></circle>
+                            <circle id="ring-p" cx="18" cy="18" r="15.5" fill="none" stroke="#38bdf8" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="97.4" stroke-dashoffset="97.4" class="transition-all duration-300"></circle>
+                        </svg>
+                        <div class="absolute inset-0 flex flex-col items-center justify-center leading-tight">
+                            <span id="val-p" class="text-base font-bold text-white tabular-nums">0</span>
+                            <span id="goal-p" class="text-[10px] text-neutral-400 tabular-nums">/ 133 г</span>
+                        </div>
+                    </div>
+                    <span class="text-xs font-semibold text-neutral-200 mt-1.5">Білки</span>
+                    <span id="rem-p" class="text-[10px] text-neutral-400">залишилось 133 г</span>
+                </div>
+
+                <!-- Жири -->
+                <div class="flex flex-col items-center">
+                    <div class="relative w-20 h-20">
+                        <svg class="w-full h-full -rotate-90" viewBox="0 0 36 36">
+                            <circle cx="18" cy="18" r="15.5" fill="none" stroke="#262626" stroke-width="3.2"></circle>
+                            <circle id="ring-f" cx="18" cy="18" r="15.5" fill="none" stroke="#fbbf24" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="97.4" stroke-dashoffset="97.4" class="transition-all duration-300"></circle>
+                        </svg>
+                        <div class="absolute inset-0 flex flex-col items-center justify-center leading-tight">
+                            <span id="val-f" class="text-base font-bold text-white tabular-nums">0</span>
+                            <span id="goal-f" class="text-[10px] text-neutral-400 tabular-nums">/ 59 г</span>
+                        </div>
+                    </div>
+                    <span class="text-xs font-semibold text-neutral-200 mt-1.5">Жири</span>
+                    <span id="rem-f" class="text-[10px] text-neutral-400">залишилось 59 г</span>
+                </div>
+
+                <!-- Вуглеводи -->
+                <div class="flex flex-col items-center">
+                    <div class="relative w-20 h-20">
+                        <svg class="w-full h-full -rotate-90" viewBox="0 0 36 36">
+                            <circle cx="18" cy="18" r="15.5" fill="none" stroke="#262626" stroke-width="3.2"></circle>
+                            <circle id="ring-c" cx="18" cy="18" r="15.5" fill="none" stroke="#fb7185" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="97.4" stroke-dashoffset="97.4" class="transition-all duration-300"></circle>
+                        </svg>
+                        <div class="absolute inset-0 flex flex-col items-center justify-center leading-tight">
+                            <span id="val-c" class="text-base font-bold text-white tabular-nums">0</span>
+                            <span id="goal-c" class="text-[10px] text-neutral-400 tabular-nums">/ 177 г</span>
+                        </div>
+                    </div>
+                    <span class="text-xs font-semibold text-neutral-200 mt-1.5">Вуглеводи</span>
+                    <span id="rem-c" class="text-[10px] text-neutral-400">залишилось 177 г</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 1.2. Прогрес до цільової ваги -->
+        <section class="bg-bgCard rounded-3xl p-4 border border-neutral-800/80 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+                <span class="uppercase tracking-wider text-neutral-400 font-semibold">Прогрес до цілі</span>
+                <span id="weight-progress-label" class="font-bold text-white tabular-nums">88 → 80 кг</span>
+            </div>
+            <div class="relative w-full h-2 bg-neutral-800 rounded-full overflow-hidden">
+                <div id="weight-progress-bar" class="h-full bg-accent rounded-full transition-all duration-300" style="width: 0%;"></div>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-neutral-400">
+                <span id="weight-lost-text" class="text-accent font-medium">Пройдено 0 кг</span>
+                <span id="weight-left-text">Залишилось 8 кг</span>
+            </div>
+        </section>
+
+        <!-- 2. Картка додавання їжі -->
+        <section class="bg-bgCard rounded-3xl p-4 border border-neutral-800/80 space-y-3">
+            <div class="relative flex items-center gap-2">
+                <input id="food-text-input" type="text" autocomplete="off" placeholder="Напр.: кава з молоком і 2 цукерки" 
+                    class="w-full bg-bgInput border border-neutral-700/70 rounded-2xl px-4 py-3 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-accent transition">
+                <button id="btn-voice-food" type="button" title="Голосовий ввід"
+                    class="shrink-0 w-11 h-11 rounded-2xl bg-bgInput hover:bg-neutral-700 border border-neutral-700/70 text-white flex items-center justify-center text-lg transition active:scale-95">
+                    🎤
+                </button>
+                <!-- Випадаючий список підказок з історії -->
+                <div id="food-suggestions" class="hidden absolute left-0 right-0 top-full mt-1.5 bg-neutral-900 border border-neutral-700 rounded-2xl shadow-2xl overflow-hidden z-30 max-h-56 overflow-y-auto divide-y divide-neutral-800/80">
+                    <!-- Заповнюється через JS -->
+                </div>
+            </div>
+            <!-- Статус голосового вводу -->
+            <p id="voice-status" class="hidden text-xs text-neutral-400 px-1"></p>
+
+            <!-- Кнопки дій -->
+            <div class="grid grid-cols-2 gap-2.5">
+                <button id="btn-calc-food" class="bg-accent hover:bg-accentHover text-neutral-950 font-semibold py-2.5 px-4 rounded-2xl text-sm transition flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98]">
+                    <span>Порахувати</span>
+                </button>
+                <label for="food-photo-input" class="cursor-pointer bg-bgInput hover:bg-neutral-700 border border-neutral-700 text-white font-medium py-2.5 px-4 rounded-2xl text-sm transition flex items-center justify-center gap-1.5 active:scale-[0.98]">
+                    <span>📷</span>
+                    <span>Фото</span>
+                    <input id="food-photo-input" type="file" accept="image/*" capture="environment" class="hidden">
+                </label>
+            </div>
+
+            <!-- Кнопка ручного вводу -->
+            <button id="btn-toggle-manual" class="w-full bg-transparent hover:bg-neutral-800/70 border border-neutral-700/70 text-neutral-200 font-medium py-2.5 px-4 rounded-2xl text-sm transition">
+                Ввести калорії вручну
+            </button>
+
+            <!-- Панель ручного вводу (прихована за замовчуванням) -->
+            <div id="manual-food-panel" class="hidden pt-2 border-t border-neutral-800 space-y-2.5">
+                <div class="grid grid-cols-3 gap-2">
+                    <input id="manual-name-input" type="text" placeholder="Назва страви" class="col-span-2 bg-bgInput border border-neutral-700 rounded-xl px-3 py-2 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-accent">
+                    <input id="manual-kcal-input" type="number" inputmode="numeric" placeholder="Ккал" class="bg-bgInput border border-neutral-700 rounded-xl px-3 py-2 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-accent">
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                    <input id="manual-p-input" type="number" inputmode="numeric" placeholder="Б (г)" class="bg-bgInput border border-neutral-700 rounded-xl px-3 py-2 text-xs text-sky-300 placeholder-neutral-500 focus:outline-none focus:border-sky-400">
+                    <input id="manual-f-input" type="number" inputmode="numeric" placeholder="Ж (г)" class="bg-bgInput border border-neutral-700 rounded-xl px-3 py-2 text-xs text-amber-300 placeholder-neutral-500 focus:outline-none focus:border-amber-400">
+                    <input id="manual-c-input" type="number" inputmode="numeric" placeholder="В (г)" class="bg-bgInput border border-neutral-700 rounded-xl px-3 py-2 text-xs text-rose-300 placeholder-neutral-500 focus:outline-none focus:border-rose-400">
+                </div>
+                <button id="btn-add-manual" class="w-full bg-neutral-700 hover:bg-neutral-600 text-white font-medium py-2 rounded-xl text-sm transition">
+                    Додати запис
+                </button>
+            </div>
+
+            <!-- Статус/індикатор завантаження -->
+            <div id="food-status" class="hidden text-xs text-accent flex items-center gap-2 px-1">
+                <svg class="animate-spin h-4 w-4 text-accent" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"></path>
+                </svg>
+                <span id="food-status-text">Рахую калорії...</span>
+            </div>
+
+            <!-- Попередній перегляд страви перед додаванням (з кнопками - / + та ОК) -->
+            <div id="food-preview-panel" class="hidden bg-neutral-900/90 border border-accent/40 rounded-2xl p-3.5 space-y-3 shadow-lg">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                        <div id="preview-food-name" class="text-sm font-bold text-white truncate">Назва страви</div>
+                        <div id="preview-food-meta" class="text-[11px] text-neutral-400 tabular-nums mt-0.5">≈0 г · Б 0 · Ж 0 · В 0</div>
+                    </div>
+                    <span id="preview-food-kcal" class="text-sm font-extrabold text-accent shrink-0 tabular-nums">0 ккал</span>
+                </div>
+                <div id="preview-ingredients-list" class="space-y-1.5 pt-2 border-t border-neutral-800 max-h-48 overflow-y-auto pr-1">
+                    <!-- Інгредієнти генеруються через JS -->
+                </div>
+                <div class="flex items-center gap-2 pt-1">
+                    <button id="btn-confirm-preview" type="button" class="flex-1 bg-accent hover:bg-accentHover text-neutral-950 font-bold py-2.5 px-3 rounded-xl text-sm transition flex items-center justify-center gap-1.5 active:scale-[0.98]">
+                        <span>✓</span>
+                        <span>ОК, додати</span>
+                    </button>
+                    <button id="btn-cancel-preview" type="button" class="px-3.5 py-2.5 rounded-xl bg-bgInput hover:bg-neutral-700 border border-neutral-700 text-neutral-300 text-sm font-medium transition active:scale-[0.98]">
+                        Скасувати
+                    </button>
+                </div>
+            </div>
+
+            <!-- Список з'їденого за день -->
+            <div id="food-log-container" class="pt-2 border-t border-neutral-800/80">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-medium text-neutral-400">Записи за день</span>
+                    <span id="food-count-badge" class="text-[11px] text-neutral-500">0 позицій</span>
+                </div>
+                <ul id="food-log-list" class="space-y-2 max-h-60 overflow-y-auto pr-1">
+                    <!-- Елементи додаються через JS -->
+                </ul>
+                <p id="food-empty-state" class="text-xs text-neutral-500 text-center py-3">Ще нічого не додано</p>
+            </div>
+        </section>
+
+        <!-- 3. Картка води -->
+        <section class="bg-bgCard rounded-3xl p-4 border border-neutral-800/80 space-y-3">
+            <div class="flex items-center justify-between">
+                <div class="text-sm text-neutral-300">
+                    Вода: <span id="water-val" class="font-bold text-white">0</span> з <span id="water-goal-val" class="text-neutral-300">2000</span> мл напоїв
+                </div>
+                <span id="water-pct" class="text-xs font-medium text-sky-400">0%</span>
+            </div>
+            <div class="w-full h-2 bg-neutral-800 rounded-full overflow-hidden">
+                <div id="water-progress-bar" class="h-full bg-sky-400 rounded-full transition-all duration-300" style="width: 0%;"></div>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+                <button data-water="250" class="water-btn bg-bgInput hover:bg-neutral-700 border border-neutral-700/80 text-white font-semibold py-2.5 rounded-2xl text-sm transition active:scale-95">
+                    +250 мл
+                </button>
+                <button data-water="500" class="water-btn bg-bgInput hover:bg-neutral-700 border border-neutral-700/80 text-white font-semibold py-2.5 rounded-2xl text-sm transition active:scale-95">
+                    +500 мл
+                </button>
+                <button data-water="-250" class="water-btn bg-bgInput hover:bg-neutral-700 border border-neutral-700/80 text-neutral-300 font-semibold py-2.5 rounded-2xl text-sm transition active:scale-95">
+                    −250 мл
+                </button>
+            </div>
+        </section>
+
+        <!-- 4. Картка кроків (в бонус) -->
+        <section class="bg-bgCard rounded-3xl p-4 border border-neutral-800/80 space-y-2.5">
+            <div class="flex items-center justify-between">
+                <label for="steps-input" class="text-sm font-medium text-neutral-300">Кроки за сьогодні (всього)</label>
+                <span id="steps-bonus-pill" class="text-xs font-semibold text-accent bg-green-500/10 px-2.5 py-1 rounded-full">+0 ккал</span>
+            </div>
+            <input id="steps-input" type="number" inputmode="numeric" min="0" placeholder="0" 
+                class="w-full bg-bgInput border border-neutral-700/80 rounded-2xl px-4 py-3 text-lg font-bold text-white focus:outline-none focus:border-accent transition">
+            <p id="steps-formula-note" class="text-xs text-neutral-500">
+                1000 кроків ≈ 45 ккал бонусу (для ваги 88 кг). Бонус додається до ліміту.
+            </p>
+            <!-- Додаткова активність / вправи -->
+            <div class="pt-2.5 border-t border-neutral-800/80 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <label for="extra-burned-input" class="text-xs font-medium text-neutral-300 block">Інші вправи (ккал у мінус)</label>
+                    <span class="text-[10px] text-neutral-500">Віджимання, підтягування тощо</span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <span class="text-accent font-bold text-sm">−</span>
+                    <input id="extra-burned-input" type="number" inputmode="numeric" min="0" placeholder="0"
+                        class="w-24 bg-bgInput border border-neutral-700/80 rounded-xl px-3 py-2 text-sm font-bold text-white text-center focus:outline-none focus:border-accent transition">
+                </div>
+            </div>
+        </section>
+
+        <!-- 5. Календар на 7 днів (кольорові зони) -->
+        <section class="bg-bgCard rounded-3xl p-4 border border-neutral-800/80 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5">
+                    <button id="btn-week-prev" type="button" class="w-8 h-8 flex items-center justify-center rounded-xl bg-bgInput hover:bg-neutral-700 text-neutral-300 transition text-sm" aria-label="Попередній тиждень">←</button>
+                    <div>
+                        <button id="btn-open-month-cal" type="button" class="text-xs font-semibold text-white hover:text-accent transition leading-tight flex items-center gap-1" title="Відкрити календар на місяць">
+                            <span id="week-range-title">Останні 7 днів</span>
+                            <span class="text-[10px] text-neutral-500">▾</span>
+                        </button>
+                        <button id="btn-week-today" type="button" class="hidden text-[10px] text-accent hover:underline leading-tight block">Повернутися до сьогодні</button>
+                    </div>
+                    <button id="btn-week-next" type="button" class="w-8 h-8 flex items-center justify-center rounded-xl bg-bgInput hover:bg-neutral-700 text-neutral-300 transition text-sm" aria-label="Наступний тиждень">→</button>
+                </div>
+                <div class="flex items-center gap-2 text-[10px] text-neutral-400 shrink-0">
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-accent"></span> норма</span>
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-red-500"></span> переїв</span>
+                </div>
+            </div>
+            <div id="week-calendar-grid" class="grid grid-cols-7 gap-1.5">
+                <!-- Генерується через JS -->
+            </div>
+            <!-- Деталі обраного дня -->
+            <div id="week-day-details" class="bg-bgInput/80 border border-neutral-800 rounded-2xl p-3 space-y-2">
+                <div class="flex items-center justify-between text-xs">
+                    <span id="detail-date-title" class="font-semibold text-white">Сьогодні</span>
+                    <span id="detail-burned-text" class="text-accent font-medium">🔥 Спалено кроками: 0 ккал</span>
+                </div>
+                <button id="btn-toggle-detail-foods" type="button" class="w-full flex flex-wrap items-center justify-between gap-2 text-[11px] pt-1.5 border-t border-neutral-800/80 hover:bg-neutral-800/40 rounded-lg px-1 py-1 -mx-1 transition cursor-pointer">
+                    <span class="text-neutral-400 flex items-center gap-1">
+                        З'їдено: <strong id="detail-kcal-val" class="text-white">0 ккал</strong>
+                        <span id="detail-foods-arrow" class="text-[10px] text-neutral-500 transition-transform inline-block">▾</span>
+                    </span>
+                    <div class="flex items-center gap-2 font-medium tabular-nums">
+                        <span class="text-sky-400">Б <span id="detail-p-val">0</span></span>
+                        <span class="text-amber-400">Ж <span id="detail-f-val">0</span></span>
+                        <span class="text-rose-400">В <span id="detail-c-val">0</span></span>
+                    </div>
+                </button>
+                <!-- Розгорнутий список страв обраного дня -->
+                <ul id="detail-foods-list" class="hidden pt-2 border-t border-neutral-800/80 space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                    <!-- Генерується через JS -->
+                </ul>
+            </div>
+            <p id="week-summary-text" class="text-xs text-neutral-400 text-center">
+                Натисни на день, щоб переглянути деталі
+            </p>
+        </section>
+
+        <!-- Нижній блок дій -->
+        <div class="flex items-center justify-between px-1 pt-1">
+            <button id="btn-reset-day" class="text-xs text-neutral-500 hover:text-red-400 transition underline underline-offset-4">
+                Очистити цей день
+            </button>
+            <span class="text-[11px] text-neutral-600">Дані збережено локально</span>
+        </div>
+    </div>
+
+    <!-- Модальне вікно профілю -->
+    <div id="profile-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+        <div class="bg-bgCard border border-neutral-800 rounded-3xl w-full max-w-sm p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h2 class="text-lg font-bold text-white">Профіль і норма</h2>
+                <button id="btn-close-profile" class="w-8 h-8 rounded-full bg-bgInput text-neutral-400 hover:text-white flex items-center justify-center">✕</button>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+                <div>
+                    <label class="block text-xs text-neutral-400 mb-1">Стать</label>
+                    <select id="prof-gender" class="w-full bg-bgInput border border-neutral-700 rounded-xl px-2 py-2 text-sm text-white focus:outline-none focus:border-accent">
+                        <option value="male">Чоловік</option>
+                        <option value="female">Жінка</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs text-neutral-400 mb-1">Вік</label>
+                    <input id="prof-age" type="number" inputmode="numeric" class="w-full bg-bgInput border border-neutral-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-accent">
+                </div>
+                <div>
+                    <label class="block text-xs text-neutral-400 mb-1">Зріст (см)</label>
+                    <input id="prof-height" type="number" inputmode="numeric" class="w-full bg-bgInput border border-neutral-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-accent">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs text-neutral-400 mb-1">Вага (кг)</label>
+                    <input id="prof-weight" type="number" inputmode="decimal" step="0.5" class="w-full bg-bgInput border border-neutral-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-accent">
+                </div>
+                <div>
+                    <label class="block text-xs text-neutral-400 mb-1">Ціль ваги (кг)</label>
+                    <input id="prof-target-weight" type="number" inputmode="decimal" step="0.5" class="w-full bg-bgInput border border-neutral-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-accent">
+                </div>
+            </div>
+
+            <div class="space-y-2 pt-2 border-t border-neutral-800">
+                <div class="flex items-center justify-between">
+                    <label class="text-xs text-neutral-400">Базова норма (ккал/день)</label>
+                    <button id="btn-auto-calc-bmr" class="text-[11px] font-medium text-accent hover:underline">
+                        Порахувати (дефіцит −20%)
+                    </button>
+                </div>
+                <input id="prof-base-goal" type="number" inputmode="numeric" class="w-full bg-bgInput border border-neutral-700 rounded-xl px-3 py-2.5 text-base font-bold text-white focus:outline-none focus:border-accent">
+            </div>
+
+            <div>
+                <label class="block text-xs text-neutral-400 mb-1">Ціль води (мл/день)</label>
+                <input id="prof-water-goal" type="number" inputmode="numeric" step="100" class="w-full bg-bgInput border border-neutral-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-accent">
+            </div>
+
+            <div class="space-y-1.5 pt-2 border-t border-neutral-800">
+                <div class="flex items-center justify-between">
+                    <label for="prof-api-key" class="block text-xs text-neutral-400">API-ключ Gemini (для ШІ)</label>
+                    <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" class="text-[11px] text-accent hover:underline">Отримати безкоштовно ↗</a>
+                </div>
+                <input id="prof-api-key" type="password" autocomplete="off" placeholder="AQ... або AIzaSy..." class="w-full bg-bgInput border border-neutral-700 rounded-xl px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-accent">
+                <p class="text-[10px] text-neutral-500">Ключ зберігається тільки локально на твоєму пристрої.</p>
+            </div>
+
+            <button id="btn-save-profile" class="w-full bg-accent hover:bg-accentHover text-neutral-950 font-semibold py-2.5 rounded-2xl text-sm transition">
+                Зберегти налаштування
+            </button>
+
+            <!-- Резервна копія даних -->
+            <div class="pt-3 border-t border-neutral-800 space-y-2">
+                <p class="text-[11px] text-neutral-400">Резервна копія (на випадок очищення Safari або зміни телефону)</p>
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="btn-export-data" type="button" class="bg-bgInput hover:bg-neutral-700 border border-neutral-700 text-neutral-200 font-medium py-2 rounded-xl text-xs transition active:scale-95">
+                        ↓ Зберегти копію
+                    </button>
+                    <label for="import-data-input" class="cursor-pointer bg-bgInput hover:bg-neutral-700 border border-neutral-700 text-neutral-200 font-medium py-2 rounded-xl text-xs transition flex items-center justify-center active:scale-95">
+                        ↑ Відновити
+                        <input id="import-data-input" type="file" accept=".json,application/json" class="hidden">
+                    </label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Кастомне вікно повідомлень / підтвердження (замість alert/confirm) -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-neutral-900 border border-neutral-700 text-white text-xs font-medium px-4 py-2.5 rounded-2xl shadow-xl opacity-0 pointer-events-none transition-opacity duration-200 z-50">
+        Повідомлення
+    </div>
+
+    <!-- Модальне вікно календаря на місяць -->
+    <div id="month-cal-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+        <div class="bg-bgCard border border-neutral-800 rounded-3xl w-full max-w-sm p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <button id="btn-month-prev" type="button" class="w-8 h-8 rounded-xl bg-bgInput hover:bg-neutral-700 text-neutral-200 flex items-center justify-center transition">←</button>
+                    <h2 id="month-cal-title" class="text-sm font-bold text-white capitalize min-w-[120px] text-center">Грудень 2026</h2>
+                    <button id="btn-month-next" type="button" class="w-8 h-8 rounded-xl bg-bgInput hover:bg-neutral-700 text-neutral-200 flex items-center justify-center transition">→</button>
+                </div>
+                <button id="btn-close-month-cal" type="button" class="w-8 h-8 rounded-full bg-bgInput text-neutral-400 hover:text-white flex items-center justify-center">✕</button>
+            </div>
+            <!-- Дні тижня -->
+            <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-medium text-neutral-500">
+                <span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Нд</span>
+            </div>
+            <!-- Сітка днів місяця -->
+            <div id="month-cal-grid" class="grid grid-cols-7 gap-1">
+                <!-- Генерується через JS -->
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t border-neutral-800 text-[10px] text-neutral-400">
+                <div class="flex items-center gap-3">
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-accent"></span> норма</span>
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-red-500"></span> переїв</span>
+                </div>
+                <button id="btn-month-today" type="button" class="text-accent hover:underline font-medium">Сьогодні</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ===========================
+        // КОНФІГУРАЦІЯ ТА СТАН
+        // ===========================
+        const STORAGE_PROFILE_KEY = 'kcal_tracker_profile_v1';
+        const STORAGE_DAYS_KEY = 'kcal_tracker_days_v1';
+
+        const DEFAULT_PROFILE = {
+            gender: 'male',
+            age: 36,
+            height: 177,
+            weight: 88,
+            startWeight: 88,
+            targetWeight: 80,
+            baseGoal: 1770,
+            waterGoal: 2000,
+            geminiApiKey: ''
+        };
+
+        let profile = loadProfile();
+        let allDays = loadDays();
+        let currentDateStr = getTodayStr();
+        let calendarOffsetWeeks = 0; // 0 = останні 7 днів, 1 = тиждень тому і т.д.
+        let monthCalYear = new Date().getFullYear();
+        let monthCalMonth = new Date().getMonth(); // 0..11
+        let pendingFoodPreview = null; // Страва, яку користувач зараз перевіряє перед додаванням
+        let confirmResetPending = false;
+        let confirmResetTimer = null;
+
+        // Робота з датами
+        function formatDateStr(dateObj) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function getTodayStr() {
+            return formatDateStr(new Date());
+        }
+
+        function parseDateStr(str) {
+            const [y, m, d] = str.split('-').map(Number);
+            return new Date(y, m - 1, d);
+        }
+
+        function getDayData(dateStr) {
+            if (!allDays[dateStr]) {
+                allDays[dateStr] = { foods: [], water: 0, steps: 0, extraBurned: 0 };
+            }
+            if (typeof allDays[dateStr].extraBurned !== 'number') {
+                allDays[dateStr].extraBurned = 0;
+            }
+            return allDays[dateStr];
+        }
+
+        // Отримання унікальної історії страв (найсвіжіші та найчастіші зверху)
+        function getFoodHistoryMap() {
+            const map = new Map();
+            // Сортуємо дні від найновіших до старіших, щоб брати актуальну калорійність
+            const dates = Object.keys(allDays).sort().reverse();
+            dates.forEach(dateStr => {
+                const foods = allDays[dateStr]?.foods || [];
+                foods.forEach(item => {
+                    const key = (item.name || '').trim().toLowerCase();
+                    if (!key) return;
+                    if (!map.has(key)) {
+                        map.set(key, {
+                            name: item.name.trim(),
+                            kcal: Number(item.kcal) || 0,
+                            p: Number(item.p) || 0,
+                            f: Number(item.f) || 0,
+                            c: Number(item.c) || 0,
+                            count: 1
+                        });
+                    } else {
+                        map.get(key).count++;
+                    }
+                });
+            });
+            return Array.from(map.values()).sort((a, b) => b.count - a.count);
+        }
+
+        function renderFoodSuggestions(query) {
+            const box = document.getElementById('food-suggestions');
+            if (!box) return;
+            const q = (query || '').trim().toLowerCase();
+            if (!q) {
+                box.classList.add('hidden');
+                box.innerHTML = '';
+                return;
+            }
+
+            const history = getFoodHistoryMap();
+            const matches = history
+                .filter(item => {
+                    const name = item.name.toLowerCase();
+                    return name === q || name.startsWith(q + ' ') || name.startsWith(q);
+                })
+                .sort((a, b) => {
+                    const aExact = a.name.toLowerCase() === q ? 1 : 0;
+                    const bExact = b.name.toLowerCase() === q ? 1 : 0;
+                    if (aExact !== bExact) return bExact - aExact;
+                    return b.count - a.count;
+                })
+                .slice(0, 6);
+
+            if (matches.length === 0) {
+                box.classList.add('hidden');
+                box.innerHTML = '';
+                return;
+            }
+
+            box.innerHTML = '';
+            matches.forEach(item => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'w-full text-left px-3.5 py-2.5 hover:bg-neutral-800 active:bg-neutral-700 transition flex items-center justify-between gap-2';
+                btn.innerHTML = `
+                    <div class="truncate">
+                        <div class="text-sm font-medium text-white truncate">${escapeHtml(item.name)}</div>
+                        <div class="text-[10px] text-neutral-400 tabular-nums mt-0.5 flex items-center gap-2">
+                            <span class="text-sky-400">Б ${Math.round(item.p)}</span>
+                            <span class="text-amber-400">Ж ${Math.round(item.f)}</span>
+                            <span class="text-rose-400">В ${Math.round(item.c)}</span>
+                            <span class="text-neutral-500">· їв ${item.count} раз(и)</span>
+                        </div>
+                    </div>
+                    <span class="text-xs font-bold text-accent shrink-0 tabular-nums">+${item.kcal} ккал</span>
+                `;
+                btn.addEventListener('click', () => {
+                    addFoodEntry(item.name, item.kcal, item.p, item.f, item.c);
+                    const input = document.getElementById('food-text-input');
+                    input.value = '';
+                    box.classList.add('hidden');
+                    box.innerHTML = '';
+                });
+                box.appendChild(btn);
+            });
+            box.classList.remove('hidden');
+        }
+
+        // LocalStorage
+        function loadProfile() {
+            try {
+                const raw = localStorage.getItem(STORAGE_PROFILE_KEY);
+                return raw ? { ...DEFAULT_PROFILE, ...JSON.parse(raw) } : { ...DEFAULT_PROFILE };
+            } catch {
+                return { ...DEFAULT_PROFILE };
+            }
+        }
+
+        function saveProfile() {
+            localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(profile));
+        }
+
+        function loadDays() {
+            try {
+                const raw = localStorage.getItem(STORAGE_DAYS_KEY);
+                return raw ? JSON.parse(raw) : {};
+            } catch {
+                return {};
+            }
+        }
+
+        function saveDays() {
+            localStorage.setItem(STORAGE_DAYS_KEY, JSON.stringify(allDays));
+        }
+
+        // Точний розрахунок бонусу за кроки (залежить від ваги)
+        // Приблизно 0.51 ккал на 1 кг ваги за 1000 кроків (~45 ккал на 1000 кроків для 88 кг)
+        function getKcalPer1000Steps() {
+            const weight = Number(profile.weight) || 88;
+            return Math.round(weight * 0.51);
+        }
+
+        function calcStepBonus(steps) {
+            const s = Math.max(0, Number(steps) || 0);
+            const per1k = getKcalPer1000Steps();
+            return Math.round((s / 1000) * per1k);
+        }
+
+        // Тост-сповіщення
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.add('opacity-0'), 2600);
+        }
+
+        // ===========================
+        // РЕНДЕР ІНТЕРФЕЙСУ
+        // ===========================
+        function renderDateHeader() {
+            const labelEl = document.getElementById('current-date-label');
+            const subEl = document.getElementById('current-date-sub');
+            const todayStr = getTodayStr();
+            const dObj = parseDateStr(currentDateStr);
+
+            if (currentDateStr === todayStr) {
+                labelEl.textContent = 'Сьогодні';
+            } else {
+                const yesterday = new Date();
+                yesterday.setDate(yesterday.getDate() - 1);
+                if (currentDateStr === formatDateStr(yesterday)) {
+                    labelEl.textContent = 'Вчора';
+                } else {
+                    const tomorrow = new Date();
+                    tomorrow.setDate(tomorrow.getDate() + 1);
+                    labelEl.textContent = currentDateStr === formatDateStr(tomorrow)
+                        ? 'Завтра'
+                        : dObj.toLocaleDateString('uk-UA', { weekday: 'short', day: 'numeric', month: 'short' });
+                }
+            }
+            subEl.textContent = dObj.toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', year: 'numeric' });
+        }
+
+        function renderAll() {
+            renderDateHeader();
+            const day = getDayData(currentDateStr);
+
+            // Бейдж профілю
+            const gShort = profile.gender === 'male' ? 'Ч' : 'Ж';
+            document.getElementById('header-profile-badge').textContent = `${gShort}, ${profile.age}р · ${profile.weight}кг`;
+
+            // Калорії
+            const consumed = day.foods.reduce((sum, item) => sum + (Number(item.kcal) || 0), 0);
+            const baseGoal = Number(profile.baseGoal) || 1770;
+            const stepBonus = calcStepBonus(day.steps);
+            const extraBurned = Math.max(0, Number(day.extraBurned) || 0);
+            const totalAllowed = baseGoal + stepBonus + extraBurned;
+            const remaining = totalAllowed - consumed;
+
+            const remEl = document.getElementById('remaining-kcal');
+            const statusBadge = document.getElementById('status-badge');
+            const barEl = document.getElementById('kcal-progress-bar');
+
+            remEl.textContent = remaining;
+            document.getElementById('consumed-val').textContent = consumed;
+            document.getElementById('base-goal-val').textContent = baseGoal;
+            document.getElementById('steps-bonus-val').textContent = stepBonus;
+            const extraBreakdownEl = document.getElementById('extra-burned-breakdown');
+            const extraValEl = document.getElementById('extra-burned-val');
+            if (extraBreakdownEl && extraValEl) {
+                extraValEl.textContent = extraBurned;
+                extraBreakdownEl.classList.toggle('hidden', extraBurned <= 0);
+            }
+            document.getElementById('total-allowed-val').textContent = totalAllowed;
+
+            const pct = totalAllowed > 0 ? Math.min(100, Math.round((consumed / totalAllowed) * 100)) : 0;
+            barEl.style.width = `${pct}%`;
+
+            if (remaining < 0) {
+                remEl.classList.remove('text-accent');
+                remEl.classList.add('text-red-400');
+                barEl.classList.remove('bg-accent');
+                barEl.classList.add('bg-red-500');
+                statusBadge.textContent = 'Переліміт';
+                statusBadge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-red-500/15 text-red-400';
+            } else {
+                remEl.classList.add('text-accent');
+                remEl.classList.remove('text-red-400');
+                barEl.classList.add('bg-accent');
+                barEl.classList.remove('bg-red-500');
+                statusBadge.textContent = pct >= 90 ? 'Майже ліміт' : 'В нормі';
+                statusBadge.className = pct >= 90
+                    ? 'text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-400'
+                    : 'text-xs font-semibold px-2.5 py-1 rounded-full bg-green-500/15 text-accent';
+            }
+
+            // БЖВ (авторозрахунок цілей: 30% Б / 30% Ж / 40% В від базової норми)
+            const goalP = Math.round((baseGoal * 0.30) / 4);
+            const goalF = Math.round((baseGoal * 0.30) / 9);
+            const goalC = Math.round((baseGoal * 0.40) / 4);
+
+            const sumP = Math.round(day.foods.reduce((s, item) => s + (Number(item.p) || 0), 0));
+            const sumF = Math.round(day.foods.reduce((s, item) => s + (Number(item.f) || 0), 0));
+            const sumC = Math.round(day.foods.reduce((s, item) => s + (Number(item.c) || 0), 0));
+
+            updateMacroRing('p', sumP, goalP);
+            updateMacroRing('f', sumF, goalF);
+            updateMacroRing('c', sumC, goalC);
+
+            // Прогрес до цільової ваги
+            const curW = Number(profile.weight) || 88;
+            const startW = Number(profile.startWeight) || curW;
+            const targetW = Number(profile.targetWeight) || 80;
+            const wLabel = document.getElementById('weight-progress-label');
+            const wBar = document.getElementById('weight-progress-bar');
+            const wLost = document.getElementById('weight-lost-text');
+            const wLeft = document.getElementById('weight-left-text');
+            if (wLabel && wBar && wLost && wLeft) {
+                wLabel.textContent = `${curW} → ${targetW} кг`;
+                const totalToLose = Math.max(0.1, startW - targetW);
+                const lost = Math.max(0, startW - curW);
+                const left = Math.max(0, curW - targetW);
+                const wPct = Math.min(100, Math.round((lost / totalToLose) * 100));
+                wBar.style.width = `${wPct}%`;
+                wLost.textContent = `Пройдено ${lost.toFixed(1).replace(/\.0$/, '')} кг`;
+                wLeft.textContent = `Залишилось ${left.toFixed(1).replace(/\.0$/, '')} кг`;
+            }
+
+            // Список з'їденого за день
+            const listEl = document.getElementById('food-log-list');
+            const emptyEl = document.getElementById('food-empty-state');
+            const countBadge = document.getElementById('food-count-badge');
+            if (listEl && emptyEl && countBadge) {
+                listEl.innerHTML = '';
+                countBadge.textContent = `${day.foods.length} поз.`;
+                if (day.foods.length === 0) {
+                    emptyEl.classList.remove('hidden');
+                } else {
+                    emptyEl.classList.add('hidden');
+                    day.foods.forEach((item, idx) => {
+                        const li = document.createElement('li');
+                        li.className = 'bg-bgInput/80 rounded-xl px-3 py-2 text-sm border border-neutral-800/60';
+                        const hasMacros = (Number(item.p) || 0) + (Number(item.f) || 0) + (Number(item.c) || 0) > 0;
+                        const macrosHtml = hasMacros
+                            ? `<div class="text-[10px] font-medium tabular-nums mt-0.5 flex items-center gap-1.5">
+                                <span class="text-sky-400">Б ${Math.round(item.p || 0)}</span>
+                                <span class="text-amber-400">Ж ${Math.round(item.f || 0)}</span>
+                                <span class="text-rose-400">В ${Math.round(item.c || 0)}</span>
+                               </div>`
+                            : '';
+                        const hasIngredients = Array.isArray(item.ingredients) && item.ingredients.length > 0;
+                        const ingredientsHtml = hasIngredients
+                            ? `<div id="ing-panel-${idx}" class="hidden mt-2 pt-2 border-t border-neutral-700/60 space-y-1.5">
+                                ${item.ingredients.map((ing, iIdx) => {
+                                    const grams = Math.round(Number(ing.grams) || 0);
+                                    const step = grams <= 25 ? 5 : (grams <= 100 ? 10 : 25);
+                                    return `
+                                    <div class="flex items-center justify-between text-[11px] gap-2">
+                                        <div class="truncate">
+                                            <span class="text-neutral-200">${escapeHtml(ing.name)}</span>
+                                            <span class="text-neutral-500 ml-1 tabular-nums">${Math.round(ing.kcal || 0)} ккал</span>
+                                        </div>
+                                        <div class="flex items-center gap-1 shrink-0">
+                                            <button type="button" data-ing-idx="${iIdx}" data-food-idx="${idx}" data-delta="-${step}" class="w-6 h-6 rounded-lg bg-neutral-700 hover:bg-neutral-600 text-white font-bold flex items-center justify-center leading-none active:scale-95">−</button>
+                                            <span class="w-11 text-center text-neutral-200 font-semibold tabular-nums">${grams} г</span>
+                                            <button type="button" data-ing-idx="${iIdx}" data-food-idx="${idx}" data-delta="${step}" class="w-6 h-6 rounded-lg bg-neutral-700 hover:bg-neutral-600 text-white font-bold flex items-center justify-center leading-none active:scale-95">+</button>
+                                        </div>
+                                    </div>`;
+                                }).join('')}
+                               </div>`
+                            : '';
+                        li.innerHTML = `
+                            <div class="flex items-center justify-between">
+                                <div class="truncate pr-2">
+                                    <div class="flex items-center">
+                                        <span class="text-white font-medium truncate">${escapeHtml(item.name)}</span>
+                                        ${item.time ? `<span class="text-[10px] text-neutral-500 ml-1.5 shrink-0">${item.time}</span>` : ''}
+                                    </div>
+                                    ${item.details ? `<div class="text-[10px] text-neutral-400 truncate mt-0.5">${escapeHtml(item.details)}</div>` : ''}
+                                    <div class="flex items-center gap-2">
+                                        ${macrosHtml}
+                                        ${hasIngredients ? `<button type="button" data-toggle-ing="${idx}" class="text-[10px] text-accent hover:underline mt-0.5 font-medium">Склад (${item.ingredients.length}) ▾</button>` : ''}
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-2.5 shrink-0">
+                                    <span class="text-accent font-semibold tabular-nums">${item.kcal} ккал</span>
+                                    <button data-del-idx="${idx}" class="text-neutral-500 hover:text-red-400 text-base leading-none px-1" title="Видалити">×</button>
+                                </div>
+                            </div>
+                            ${ingredientsHtml}
+                        `;
+                        listEl.appendChild(li);
+                    });
+                }
+            }
+
+            // Вода
+            const waterGoal = Number(profile.waterGoal) || 2000;
+            const waterPct = Math.min(100, Math.round((day.water / waterGoal) * 100));
+            document.getElementById('water-val').textContent = day.water;
+            document.getElementById('water-goal-val').textContent = waterGoal;
+            document.getElementById('water-pct').textContent = `${waterPct}%`;
+            document.getElementById('water-progress-bar').style.width = `${waterPct}%`;
+
+            // Кроки
+            const stepsInput = document.getElementById('steps-input');
+            if (document.activeElement !== stepsInput) {
+                stepsInput.value = day.steps > 0 ? day.steps : '';
+            }
+            document.getElementById('steps-bonus-pill').textContent = `+${stepBonus} ккал`;
+            document.getElementById('steps-formula-note').textContent =
+                `1000 кроків ≈ ${getKcalPer1000Steps()} ккал бонусу (для ваги ${profile.weight} кг). Бонус додається до ліміту.`;
+
+            // Інші вправи
+            const extraInput = document.getElementById('extra-burned-input');
+            if (extraInput && document.activeElement !== extraInput) {
+                extraInput.value = extraBurned > 0 ? extraBurned : '';
+            }
+
+            // Календар останніх 7 днів
+            renderWeekCalendar();
+        }
+
+        function updateMacroRing(id, val, goal) {
+            const valEl = document.getElementById(`val-${id}`);
+            const goalEl = document.getElementById(`goal-${id}`);
+            const remEl = document.getElementById(`rem-${id}`);
+            const ringEl = document.getElementById(`ring-${id}`);
+            if (!valEl || !goalEl || !remEl || !ringEl) return;
+
+            const safeGoal = Math.max(1, Number(goal) || 1);
+            const pct = Math.min(1, Math.max(0, val / safeGoal));
+            const circumference = 97.4;
+
+            valEl.textContent = val;
+            goalEl.textContent = `/ ${safeGoal} г`;
+            remEl.textContent = val > safeGoal
+                ? `переліміт +${val - safeGoal} г`
+                : `залишилось ${safeGoal - val} г`;
+            ringEl.style.strokeDashoffset = (circumference * (1 - pct)).toFixed(2);
+        }
+
+        function renderWeekCalendar() {
+            const grid = document.getElementById('week-calendar-grid');
+            const summaryEl = document.getElementById('week-summary-text');
+            const rangeTitleEl = document.getElementById('week-range-title');
+            const todayBtn = document.getElementById('btn-week-today');
+            const nextBtn = document.getElementById('btn-week-next');
+            if (!grid) return;
+
+            grid.innerHTML = '';
+            const dayNames = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+            const endDay = new Date();
+            endDay.setDate(endDay.getDate() - calendarOffsetWeeks * 7);
+            const startDay = new Date(endDay);
+            startDay.setDate(endDay.getDate() - 6);
+
+            // Заголовок діапазону тижня
+            if (rangeTitleEl) {
+                if (calendarOffsetWeeks === 0) {
+                    rangeTitleEl.textContent = 'Останні 7 днів';
+                } else {
+                    const fmt = (d) => d.toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' });
+                    rangeTitleEl.textContent = `${fmt(startDay)} – ${fmt(endDay)}`;
+                }
+            }
+            if (todayBtn) {
+                todayBtn.classList.toggle('hidden', calendarOffsetWeeks === 0);
+            }
+            if (nextBtn) {
+                nextBtn.disabled = calendarOffsetWeeks === 0;
+                nextBtn.classList.toggle('opacity-40', calendarOffsetWeeks === 0);
+                nextBtn.classList.toggle('cursor-not-allowed', calendarOffsetWeeks === 0);
+            }
+
+            const baseGoal = Number(profile.baseGoal) || 1770;
+            let greenCount = 0;
+            let redCount = 0;
+
+            for (let i = 6; i >= 0; i--) {
+                const d = new Date(endDay);
+                d.setDate(endDay.getDate() - i);
+                const dStr = formatDateStr(d);
+                const data = allDays[dStr] || { foods: [], water: 0, steps: 0 };
+                const consumed = (data.foods || []).reduce((s, item) => s + (Number(item.kcal) || 0), 0);
+                const allowed = baseGoal + calcStepBonus(data.steps || 0) + (Number(data.extraBurned) || 0);
+                const diff = allowed - consumed;
+                const isSelected = dStr === currentDateStr;
+                const hasData = consumed > 0;
+
+                let zoneClasses = 'bg-bgInput border-neutral-800 text-neutral-400';
+                let diffText = '—';
+                if (hasData) {
+                    if (diff >= 0) {
+                        zoneClasses = 'bg-green-500/15 border-green-500/40 text-accent';
+                        diffText = `−${diff}`;
+                        greenCount++;
+                    } else {
+                        zoneClasses = 'bg-red-500/15 border-red-500/40 text-red-400';
+                        diffText = `+${Math.abs(diff)}`;
+                        redCount++;
+                    }
+                }
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.dataset.calDate = dStr;
+                btn.className = `flex flex-col items-center justify-center rounded-2xl py-2 px-1 border transition active:scale-95 ${zoneClasses} ${isSelected ? 'ring-2 ring-white/80' : ''}`;
+                btn.innerHTML = `
+                    <span class="text-[10px] font-medium opacity-80">${dayNames[d.getDay()]}</span>
+                    <span class="text-sm font-bold leading-tight">${d.getDate()}</span>
+                    <span class="text-[9px] font-semibold tabular-nums mt-0.5">${diffText}</span>
+                `;
+                grid.appendChild(btn);
+            }
+
+            if (summaryEl) {
+                summaryEl.textContent = (greenCount || redCount)
+                    ? `За ці 7 днів: ${greenCount} у зеленій зоні · ${redCount} у червоній`
+                    : 'Натисни на день, щоб переглянути деталі';
+            }
+
+            // Оновлення деталей обраного дня під календарем
+            const selData = allDays[currentDateStr] || { foods: [], water: 0, steps: 0 };
+            const selKcal = (selData.foods || []).reduce((s, i) => s + (Number(i.kcal) || 0), 0);
+            const selP = Math.round((selData.foods || []).reduce((s, i) => s + (Number(i.p) || 0), 0));
+            const selF = Math.round((selData.foods || []).reduce((s, i) => s + (Number(i.f) || 0), 0));
+            const selC = Math.round((selData.foods || []).reduce((s, i) => s + (Number(i.c) || 0), 0));
+            const selBurned = calcStepBonus(selData.steps || 0) + (Number(selData.extraBurned) || 0);
+            const selDateObj = parseDateStr(currentDateStr);
+
+            document.getElementById('detail-date-title').textContent =
+                currentDateStr === getTodayStr()
+                    ? 'Сьогодні'
+                    : selDateObj.toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', year: 'numeric' });
+            document.getElementById('detail-burned-text').textContent = `🔥 Спалено активністю: ${selBurned} ккал`;
+            document.getElementById('detail-kcal-val').textContent = `${selKcal} ккал`;
+            document.getElementById('detail-p-val').textContent = `${selP} г`;
+            document.getElementById('detail-f-val').textContent = `${selF} г`;
+            document.getElementById('detail-c-val').textContent = `${selC} г`;
+
+            // Наповнення розгорнутого списку страв обраного дня
+            const detailFoodsList = document.getElementById('detail-foods-list');
+            if (detailFoodsList) {
+                detailFoodsList.innerHTML = '';
+                const selFoods = selData.foods || [];
+                if (selFoods.length === 0) {
+                    detailFoodsList.innerHTML = '<li class="text-[11px] text-neutral-500 text-center py-1.5">За цей день записів ще немає</li>';
+                } else {
+                    selFoods.forEach(item => {
+                        const li = document.createElement('li');
+                        li.className = 'flex items-center justify-between text-[11px] bg-bgCard/70 rounded-xl px-2.5 py-1.5 border border-neutral-800/60 gap-2';
+                        li.innerHTML = `
+                            <div class="truncate">
+                                <span class="text-neutral-200 font-medium">${escapeHtml(item.name)}</span>
+                                ${item.time ? `<span class="text-[10px] text-neutral-500 ml-1">${item.time}</span>` : ''}
+                            </div>
+                            <span class="text-accent font-semibold shrink-0 tabular-nums">${item.kcal} ккал</span>
+                        `;
+                        detailFoodsList.appendChild(li);
+                    });
+                }
+            }
+        }
+
+        function escapeHtml(str) {
+            return String(str).replace(/[&<>"']/g, s => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[s]));
+        }
+
+        function addFoodEntry(name, kcal, p = null, f = null, c = null, details = '', ingredients = []) {
+            const cleanName = (name || 'Страва').trim();
+            const cleanKcal = Math.max(0, Math.round(Number(kcal) || 0));
+            if (cleanKcal <= 0) {
+                showToast('Вкажи калорії більше 0');
+                return;
+            }
+            // Якщо БЖВ не передані, приблизно оцінюємо за балансом 30/30/40
+            const estP = p !== null && p !== '' ? Math.max(0, Math.round(Number(p) || 0)) : Math.round((cleanKcal * 0.30) / 4);
+            const estF = f !== null && f !== '' ? Math.max(0, Math.round(Number(f) || 0)) : Math.round((cleanKcal * 0.30) / 9);
+            const estC = c !== null && c !== '' ? Math.max(0, Math.round(Number(c) || 0)) : Math.round((cleanKcal * 0.40) / 4);
+
+            const now = new Date();
+            const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+            getDayData(currentDateStr).foods.unshift({
+                name: cleanName,
+                kcal: cleanKcal,
+                p: estP,
+                f: estF,
+                c: estC,
+                details: details || '',
+                ingredients: Array.isArray(ingredients) ? ingredients : [],
+                time
+            });
+            saveDays();
+            renderAll();
+            showToast(`Додано: ${cleanName} (+${cleanKcal} ккал)`);
+        }
+
+        // Перерахунок страви при зміні ваги інгредієнта (+/-)
+        function adjustIngredientGrams(foodIdx, ingIdx, delta) {
+            const day = getDayData(currentDateStr);
+            const food = day.foods[foodIdx];
+            if (!food || !Array.isArray(food.ingredients) || !food.ingredients[ingIdx]) return;
+            const ing = food.ingredients[ingIdx];
+            const oldGrams = Math.max(1, Number(ing.grams) || 1);
+            const newGrams = Math.max(0, oldGrams + delta);
+            const ratio = newGrams / oldGrams;
+
+            ing.grams = newGrams;
+            ing.kcal = Math.max(0, Math.round((Number(ing.kcal) || 0) * ratio));
+            ing.p = Math.max(0, Number(((Number(ing.p) || 0) * ratio).toFixed(1)));
+            ing.f = Math.max(0, Number(((Number(ing.f) || 0) * ratio).toFixed(1)));
+            ing.c = Math.max(0, Number(((Number(ing.c) || 0) * ratio).toFixed(1)));
+
+            // Оновлюємо підсумок всієї страви
+            food.kcal = Math.round(food.ingredients.reduce((s, i) => s + (Number(i.kcal) || 0), 0));
+            food.p = Math.round(food.ingredients.reduce((s, i) => s + (Number(i.p) || 0), 0));
+            food.f = Math.round(food.ingredients.reduce((s, i) => s + (Number(i.f) || 0), 0));
+            food.c = Math.round(food.ingredients.reduce((s, i) => s + (Number(i.c) || 0), 0));
+            const totalG = Math.round(food.ingredients.reduce((s, i) => s + (Number(i.grams) || 0), 0));
+            food.details = `≈${totalG} г · ` + food.ingredients.filter(i => i.grams > 0).map(i => `${i.name} ${Math.round(i.grams)}г`).join(', ');
+
+            saveDays();
+            renderAll();
+            // Залишаємо панель складу відкритою після перерендеру
+            const panel = document.getElementById(`ing-panel-${foodIdx}`);
+            if (panel) panel.classList.remove('hidden');
+        }
+
+        // ===========================
+        // ШІ-ОЦІНКА ТА ЛОКАЛЬНИЙ ФОЛБЕК
+        // ===========================
+        function showFoodPreview(item) {
+            const name = (item.name || 'Страва').trim();
+            const rawIngredients = Array.isArray(item.ingredients) && item.ingredients.length > 0
+                ? item.ingredients
+                : [{
+                    name: name,
+                    grams: Math.max(10, Math.round(Number(item.grams) || 200)),
+                    kcal: Math.max(0, Math.round(Number(item.kcal) || 0)),
+                    p: Number(item.p) || 0,
+                    f: Number(item.f) || 0,
+                    c: Number(item.c) || 0
+                }];
+
+            pendingFoodPreview = {
+                name,
+                ingredients: rawIngredients.map(ing => ({
+                    name: String(ing.name || 'Інгредієнт').trim(),
+                    grams: Math.max(0, Math.round(Number(ing.grams) || 0)),
+                    kcal: Math.max(0, Math.round(Number(ing.kcal) || 0)),
+                    p: Number(ing.p) || 0,
+                    f: Number(ing.f) || 0,
+                    c: Number(ing.c) || 0
+                }))
+            };
+            renderFoodPreview();
+            const panel = document.getElementById('food-preview-panel');
+            if (panel) {
+                panel.classList.remove('hidden');
+                panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        }
+
+        function hideFoodPreview() {
+            pendingFoodPreview = null;
+            const panel = document.getElementById('food-preview-panel');
+            if (panel) panel.classList.add('hidden');
+        }
+
+        function renderFoodPreview() {
+            if (!pendingFoodPreview) return;
+            const ingList = pendingFoodPreview.ingredients;
+            const totalKcal = Math.round(ingList.reduce((s, i) => s + (Number(i.kcal) || 0), 0));
+            const totalP = Math.round(ingList.reduce((s, i) => s + (Number(i.p) || 0), 0));
+            const totalF = Math.round(ingList.reduce((s, i) => s + (Number(i.f) || 0), 0));
+            const totalC = Math.round(ingList.reduce((s, i) => s + (Number(i.c) || 0), 0));
+            const totalG = Math.round(ingList.reduce((s, i) => s + (Number(i.grams) || 0), 0));
+
+            document.getElementById('preview-food-name').textContent = pendingFoodPreview.name;
+            document.getElementById('preview-food-kcal').textContent = `${totalKcal} ккал`;
+            document.getElementById('preview-food-meta').innerHTML = `≈${totalG} г · <span class="text-sky-400">Б ${totalP}</span> · <span class="text-amber-400">Ж ${totalF}</span> · <span class="text-rose-400">В ${totalC}</span>`;
+
+            const listEl = document.getElementById('preview-ingredients-list');
+            listEl.innerHTML = '';
+            ingList.forEach((ing, iIdx) => {
+                const grams = Math.round(Number(ing.grams) || 0);
+                const step = grams <= 25 ? 5 : (grams <= 100 ? 10 : 25);
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between text-xs gap-2 bg-bgInput/60 rounded-xl px-2.5 py-1.5';
+                row.innerHTML = `
+                    <div class="truncate">
+                        <span class="text-neutral-200 font-medium">${escapeHtml(ing.name)}</span>
+                        <span class="text-neutral-500 ml-1 tabular-nums text-[11px]">${Math.round(ing.kcal || 0)} ккал</span>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button type="button" data-prev-ing="${iIdx}" data-delta="-${step}" class="w-7 h-7 rounded-lg bg-neutral-700 hover:bg-neutral-600 text-white font-bold flex items-center justify-center leading-none active:scale-95">−</button>
+                        <span class="w-12 text-center text-white font-semibold tabular-nums">${grams} г</span>
+                        <button type="button" data-prev-ing="${iIdx}" data-delta="${step}" class="w-7 h-7 rounded-lg bg-neutral-700 hover:bg-neutral-600 text-white font-bold flex items-center justify-center leading-none active:scale-95">+</button>
+                    </div>
+                `;
+                listEl.appendChild(row);
+            });
+        }
+
+        function adjustPreviewIngredient(ingIdx, delta) {
+            if (!pendingFoodPreview || !pendingFoodPreview.ingredients[ingIdx]) return;
+            const ing = pendingFoodPreview.ingredients[ingIdx];
+            const oldGrams = Math.max(1, Number(ing.grams) || 1);
+            const newGrams = Math.max(0, oldGrams + delta);
+            const ratio = newGrams / oldGrams;
+
+            ing.grams = newGrams;
+            ing.kcal = Math.max(0, Math.round((Number(ing.kcal) || 0) * ratio));
+            ing.p = Math.max(0, Number(((Number(ing.p) || 0) * ratio).toFixed(1)));
+            ing.f = Math.max(0, Number(((Number(ing.f) || 0) * ratio).toFixed(1)));
+            ing.c = Math.max(0, Number(((Number(ing.c) || 0) * ratio).toFixed(1)));
+            renderFoodPreview();
+        }
+
+        const LOCAL_FOOD_DB = [
+            { keys: ['кава з молоком 3.5', 'кава з молоком 3,5'], kcal: 96 },
+            { keys: ['кава з молоком 3.2', 'кава з молоком 3,2'], kcal: 90 },
+            { keys: ['кава з молоком 2.5', 'кава з молоком 2,5'], kcal: 80 },
+            { keys: ['кава з молоком 1.5', 'кава з молоком 1,5'], kcal: 68 },
+            { keys: ['кава з молоком', 'лате', 'капучино'], kcal: 80 },
+            { keys: ['кава', 'еспресо', 'американо'], kcal: 5 },
+            { keys: ['молоко 3.5', 'молоко 3,5'], kcal: 160 },
+            { keys: ['молоко 3.2', 'молоко 3,2'], kcal: 150 },
+            { keys: ['молоко 2.5', 'молоко 2,5'], kcal: 130 },
+            { keys: ['молоко 1.5', 'молоко 1,5'], kcal: 110 },
+            { keys: ['цукерк', 'шоколад'], kcal: 70 },
+            { keys: ['яблук'], kcal: 80 },
+            { keys: ['банан'], kcal: 105 },
+            { keys: ['яйц'], kcal: 75 },
+            { keys: ['хліб', 'тост', 'скибк'], kcal: 85 },
+            { keys: ['сирник'], kcal: 110 },
+            { keys: ['вівсянк', 'каша'], kcal: 250 },
+            { keys: ['гречк'], kcal: 210 },
+            { keys: ['рис'], kcal: 220 },
+            { keys: ['курк', 'філе'], kcal: 200 },
+            { keys: ['борщ'], kcal: 260 },
+            { keys: ['суп'], kcal: 180 },
+            { keys: ['салат'], kcal: 140 },
+            { keys: ['піц'], kcal: 300 },
+            { keys: ['бургер'], kcal: 520 },
+            { keys: ['кефір', 'йогурт'], kcal: 130 },
+            { keys: ['протеїн'], kcal: 120 },
+            { keys: ['пиво'], kcal: 210 },
+            { keys: ['морозив'], kcal: 180 }
+        ];
+
+        function localEstimateFood(text) {
+            const lower = text.toLowerCase();
+            let total = 0;
+            let matched = false;
+            LOCAL_FOOD_DB.forEach(entry => {
+                if (entry.keys.some(k => lower.includes(k))) {
+                    // Спроба витягнути число перед назвою
+                    const matchNum = lower.match(new RegExp(`(\\d+)\\s*${entry.keys[0].slice(0, 4)}`));
+                    const qty = matchNum ? Math.min(10, Math.max(1, parseInt(matchNum[1], 10))) : 1;
+                    total += entry.kcal * qty;
+                    matched = true;
+                }
+            });
+            return matched ? total : 250;
+        }
+
+        async function estimateWithGemini(text, base64Image = null, mimeType = 'image/jpeg') {
+            const apiKey = (profile.geminiApiKey || '').trim();
+            if (!apiKey) throw new Error('API key missing');
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey)}`;
+            const promptText = base64Image
+                ? `Ти топовий клінічний дієтолог (рівня Cal AI / MacroFactor). Проаналізуй фото їжі строго за 4 кроками (Chain-of-Thought):
+КРОК 1 (Об'єм і масштаб): Знайди орієнтир у кадрі (розмір тарілки, виделки, ложки, склянки). Оціни реальний діаметр та висоту порції, переведи об'єм у грами.
+КРОК 2 (Декомпозиція): Розбий страву на всі окремі інгредієнти (наприклад: огірок 80 г, помідор 70 г, куряче стегно 150 г) і вкажи спосіб приготування.
+КРОК 3 (Приховані калорії): Обов'язково шукай глянець/блиск олії (мінімум +1 ч. л. = +45 ккал на смаженому/запеченому), заправки салатів (сметана, майонез, олія, вершковий соус), шкірку на м'ясі, панірування, маринади чи глазур. Краще трохи завищити на 10%, ніж недооцінити.
+КРОК 4 (Точна арифметика): Порахуй калорії та БЖВ для КОЖНОГО інгредієнта окремо, а потім склади фінальну суму.
+Відповідай ТІЛЬКИ JSON у форматі {"name": "коротка назва страви", "details": "≈загальна вага г · компонент1 (г), компонент2 (г), соус/олія", "kcal": число, "p": білки_г, "f": жири_г, "c": вуглеводи_г, "ingredients": [{"name": "назва", "grams": число, "kcal": число, "p": число, "f": число, "c": число}]}.`
+                : `Ти топовий клінічний дієтолог. Оціни їжу за 4 кроками (Chain-of-Thought):
+1) Оціни типову вагу порції в грамах.
+2) Розбий на окремі інгредієнти (наприклад: кава, молоко, цукор).
+3) Обов'язково врахуй приховані калорії: олію для смаження/запікання, соуси, сметану, заправки, цукор.
+4) Порахуй калорії та БЖВ для кожного компонента і склади точну суму.
+Відповідай ТІЛЬКИ JSON у форматі {"name": "коротка назва українською", "details": "≈вага г · інгредієнти та соуси/олія", "kcal": число, "p": білки_г, "f": жири_г, "c": вуглеводи_г, "ingredients": [{"name": "назва", "grams": число, "kcal": число, "p": число, "f": число, "c": число}]}. Опис: ${text}`;
+
+            const parts = [{ text: promptText }];
+            if (base64Image) {
+                parts.push({ inlineData: { mimeType, data: base64Image } });
+            }
+
+            const payload = {
+                contents: [{ role: 'user', parts }],
+                generationConfig: {
+                    responseMimeType: 'application/json',
+                    responseSchema: {
+                        type: 'OBJECT',
+                        properties: {
+                            name: { type: 'STRING' },
+                            details: { type: 'STRING' },
+                            kcal: { type: 'NUMBER' },
+                            p: { type: 'NUMBER' },
+                            f: { type: 'NUMBER' },
+                            c: { type: 'NUMBER' },
+                            ingredients: {
+                                type: 'ARRAY',
+                                items: {
+                                    type: 'OBJECT',
+                                    properties: {
+                                        name: { type: 'STRING' },
+                                        grams: { type: 'NUMBER' },
+                                        kcal: { type: 'NUMBER' },
+                                        p: { type: 'NUMBER' },
+                                        f: { type: 'NUMBER' },
+                                        c: { type: 'NUMBER' }
+                                    },
+                                    required: ['name', 'grams', 'kcal', 'p', 'f', 'c']
+                                }
+                            }
+                        },
+                        required: ['name', 'kcal', 'p', 'f', 'c', 'ingredients']
+                    }
+                }
+            };
+
+            const res = await fetch(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (!res.ok) throw new Error('API unavailable');
+            const data = await res.json();
+            const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!rawText) throw new Error('Empty response');
+            return JSON.parse(rawText);
+        }
+
+        function setLoading(isLoading, msg = 'Рахую калорії...') {
+            const el = document.getElementById('food-status');
+            document.getElementById('food-status-text').textContent = msg;
+            if (isLoading) el.classList.remove('hidden');
+            else el.classList.add('hidden');
+        }
+
+        // ===========================
+        // ОБРОБНИКИ ПОДІЙ
+        // ===========================
+        document.getElementById('btn-prev-day').addEventListener('click', () => {
+            const d = parseDateStr(currentDateStr);
+            d.setDate(d.getDate() - 1);
+            currentDateStr = formatDateStr(d);
+            renderAll();
+        });
+
+        document.getElementById('btn-next-day').addEventListener('click', () => {
+            const d = parseDateStr(currentDateStr);
+            d.setDate(d.getDate() + 1);
+            currentDateStr = formatDateStr(d);
+            renderAll();
+        });
+
+        // Додати їжу за текстом
+        document.getElementById('btn-calc-food').addEventListener('click', async () => {
+            const input = document.getElementById('food-text-input');
+            const sugBox = document.getElementById('food-suggestions');
+            if (sugBox) {
+                sugBox.classList.add('hidden');
+                sugBox.innerHTML = '';
+            }
+            const text = input.value.trim();
+            if (!text) {
+                showToast('Напиши, що ти з’їв');
+                return;
+            }
+            // Якщо є точний збіг в історії — беремо одразу без запиту до ШІ
+            const exactMatch = getFoodHistoryMap().find(item => item.name.toLowerCase() === text.toLowerCase());
+            if (exactMatch) {
+                addFoodEntry(exactMatch.name, exactMatch.kcal, exactMatch.p, exactMatch.f, exactMatch.c);
+                input.value = '';
+                return;
+            }
+            setLoading(true, 'Оцінюю страву...');
+            try {
+                const res = await estimateWithGemini(text);
+                showFoodPreview(res);
+            } catch {
+                const est = localEstimateFood(text);
+                showFoodPreview({
+                    name: text,
+                    kcal: est,
+                    p: Math.round((est * 0.30) / 4),
+                    f: Math.round((est * 0.30) / 9),
+                    c: Math.round((est * 0.40) / 4),
+                    ingredients: [{
+                        name: text,
+                        grams: 200,
+                        kcal: est,
+                        p: Math.round((est * 0.30) / 4),
+                        f: Math.round((est * 0.30) / 9),
+                        c: Math.round((est * 0.40) / 4)
+                    }]
+                });
+                showToast(`Офлайн-оцінка: перевір вагу й натисни ОК`);
+            } finally {
+                setLoading(false);
+                input.value = '';
+            }
+        });
+
+        document.getElementById('food-text-input').addEventListener('input', (e) => {
+            renderFoodSuggestions(e.target.value);
+        });
+
+        document.getElementById('food-text-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') document.getElementById('btn-calc-food').click();
+            if (e.key === 'Escape') {
+                const sugBox = document.getElementById('food-suggestions');
+                if (sugBox) sugBox.classList.add('hidden');
+            }
+        });
+
+        // Голосовий ввід їжі (Web Speech API)
+        const voiceBtn = document.getElementById('btn-voice-food');
+        const foodInput = document.getElementById('food-text-input');
+        const voiceStatus = document.getElementById('voice-status');
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition = null;
+        let isListening = false;
+        let isStopping = false;
+        let lastSpokenText = '';
+
+        function setVoiceStatus(text, colorClass = 'text-neutral-400') {
+            if (!voiceStatus) return;
+            if (!text) {
+                voiceStatus.classList.add('hidden');
+                voiceStatus.textContent = '';
+                return;
+            }
+            voiceStatus.textContent = text;
+            voiceStatus.className = `text-xs px-1 ${colorClass}`;
+        }
+
+        function resetVoiceUI() {
+            isListening = false;
+            voiceBtn.classList.remove('bg-red-500/20', 'border-red-500', 'animate-pulse');
+            voiceBtn.textContent = '🎤';
+            foodInput.placeholder = 'Напр.: кава з молоком і 2 цукерки';
+            foodInput.classList.remove('border-red-500');
+            setVoiceStatus('');
+        }
+
+        function finishAndSubmitVoice() {
+            const textToSubmit = (foodInput.value || lastSpokenText).trim();
+            lastSpokenText = '';
+            resetVoiceUI();
+            if (textToSubmit) {
+                showToast(`Записано: «${textToSubmit}»`);
+                document.getElementById('btn-calc-food').click();
+            }
+        }
+
+        function startVoiceSession() {
+            // Повністю вбиваємо попередній екземпляр, якщо він якось лишився
+            if (recognition) {
+                try {
+                    recognition.onstart = null;
+                    recognition.onresult = null;
+                    recognition.onerror = null;
+                    recognition.onend = null;
+                    recognition.abort();
+                } catch {}
+                recognition = null;
+            }
+
+            const rec = new SpeechRecognition();
+            rec.lang = 'uk-UA';
+            rec.interimResults = true;
+            rec.continuous = true;
+            rec.maxAlternatives = 1;
+
+            rec.onstart = () => {
+                if (recognition !== rec) return;
+                isListening = true;
+                isStopping = false;
+                lastSpokenText = '';
+                voiceBtn.classList.add('bg-red-500/20', 'border-red-500', 'animate-pulse');
+                voiceBtn.textContent = '⏹';
+                foodInput.value = '';
+                foodInput.placeholder = 'Говори зараз...';
+                foodInput.classList.add('border-red-500');
+                setVoiceStatus('● Слухаю мікрофон... натисни ⏹ коли закінчиш', 'text-red-400');
+            };
+
+            rec.onresult = (event) => {
+                if (recognition !== rec) return;
+                let combined = '';
+                for (let i = 0; i < event.results.length; i++) {
+                    combined += event.results[i][0].transcript + ' ';
+                }
+                combined = combined.trim();
+                if (combined) {
+                    lastSpokenText = combined;
+                    foodInput.value = combined;
+                    setVoiceStatus(`Чути: «${combined}»`, 'text-accent');
+                }
+            };
+
+            rec.onerror = (event) => {
+                if (recognition !== rec) return;
+                if (event.error === 'aborted' || event.error === 'no-speech') return;
+                let msg = 'Не вдалося розпізнати голос. Спробуй ще раз або використай 🎤 на клавіатурі.';
+                if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+                    msg = 'Доступ до мікрофона заблоковано браузером. Використовуй 🎤 на клавіатурі iPhone.';
+                } else if (event.error === 'network') {
+                    msg = 'Потрібен інтернет для розпізнавання голосу.';
+                }
+                resetVoiceUI();
+                recognition = null;
+                setVoiceStatus(msg, 'text-amber-400');
+                showToast(msg);
+            };
+
+            rec.onend = () => {
+                if (recognition !== rec) return;
+                recognition = null;
+                const wasManualStop = isStopping;
+                isStopping = false;
+                if (wasManualStop || lastSpokenText) {
+                    finishAndSubmitVoice();
+                } else {
+                    resetVoiceUI();
+                }
+            };
+
+            recognition = rec;
+            try {
+                setVoiceStatus('Вмикаю мікрофон...', 'text-neutral-400');
+                rec.start();
+            } catch {
+                recognition = null;
+                resetVoiceUI();
+                setVoiceStatus('Натисни ще раз або використай 🎤 на клавіатурі iPhone.', 'text-amber-400');
+            }
+        }
+
+        if (voiceBtn) {
+            if (!SpeechRecognition) {
+                voiceBtn.classList.add('opacity-40');
+                voiceBtn.title = 'Голосовий ввід не підтримується в цьому браузері';
+                voiceBtn.addEventListener('click', () => {
+                    setVoiceStatus('Цей браузер не підтримує Web Speech API. Використовуй 🎤 на клавіатурі iPhone.', 'text-amber-400');
+                    showToast('Голосовий ввід не підтримується у цьому браузері');
+                });
+            } else {
+                voiceBtn.addEventListener('click', () => {
+                    // Якщо зараз слухає — коректно зупиняємо і відправляємо на підрахунок
+                    if (isListening && recognition) {
+                        isStopping = true;
+                        const recToStop = recognition;
+                        try {
+                            recToStop.stop();
+                        } catch {
+                            recognition = null;
+                            finishAndSubmitVoice();
+                        }
+                        // Страховка на випадок, якщо Safari «забуде» викликати onend
+                        setTimeout(() => {
+                            if (recognition === recToStop && isStopping) {
+                                try { recToStop.abort(); } catch {}
+                                recognition = null;
+                                isStopping = false;
+                                finishAndSubmitVoice();
+                            }
+                        }, 300);
+                        return;
+                    }
+
+                    // Невелика затримка перед стартом, щоб iOS Safari встиг звільнити мікрофон
+                    setTimeout(() => {
+                        startVoiceSession();
+                    }, 100);
+                });
+            }
+        }
+
+        // Закриття підказок при кліку поза полем вводу
+        document.addEventListener('click', (e) => {
+            const input = document.getElementById('food-text-input');
+            const sugBox = document.getElementById('food-suggestions');
+            if (!input || !sugBox) return;
+            if (e.target !== input && !sugBox.contains(e.target)) {
+                sugBox.classList.add('hidden');
+            }
+        });
+
+        // Додати їжу по фото
+        document.getElementById('food-photo-input').addEventListener('change', (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = async () => {
+                const dataUrl = reader.result;
+                const base64 = dataUrl.split(',')[1];
+                setLoading(true, 'Аналізую об\'єм та інгредієнти...');
+                try {
+                    const res = await estimateWithGemini('', base64, file.type || 'image/jpeg');
+                    showFoodPreview(res);
+                } catch {
+                    // Відкриваємо ручний ввід для швидкого підтвердження
+                    document.getElementById('manual-food-panel').classList.remove('hidden');
+                    document.getElementById('manual-name-input').value = 'Страва з фото';
+                    document.getElementById('manual-kcal-input').focus();
+                    showToast('ШІ недоступний — введи ккал вручну');
+                } finally {
+                    setLoading(false);
+                    e.target.value = '';
+                }
+            };
+            reader.readAsDataURL(file);
+        });
+
+        // Події панелі попереднього перегляду страви (- / +, ОК, Скасувати)
+        document.getElementById('preview-ingredients-list').addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-prev-ing]');
+            if (!btn) return;
+            const iIdx = parseInt(btn.dataset.prevIng, 10);
+            const delta = parseInt(btn.dataset.delta, 10);
+            adjustPreviewIngredient(iIdx, delta);
+        });
+
+        document.getElementById('btn-confirm-preview').addEventListener('click', () => {
+            if (!pendingFoodPreview) return;
+            const ings = pendingFoodPreview.ingredients;
+            const totalKcal = Math.round(ings.reduce((s, i) => s + (Number(i.kcal) || 0), 0));
+            const totalP = Math.round(ings.reduce((s, i) => s + (Number(i.p) || 0), 0));
+            const totalF = Math.round(ings.reduce((s, i) => s + (Number(i.f) || 0), 0));
+            const totalC = Math.round(ings.reduce((s, i) => s + (Number(i.c) || 0), 0));
+            const totalG = Math.round(ings.reduce((s, i) => s + (Number(i.grams) || 0), 0));
+            const details = `≈${totalG} г · ` + ings.filter(i => i.grams > 0).map(i => `${i.name} ${Math.round(i.grams)}г`).join(', ');
+            addFoodEntry(pendingFoodPreview.name, totalKcal, totalP, totalF, totalC, details, ings);
+            hideFoodPreview();
+        });
+
+        document.getElementById('btn-cancel-preview').addEventListener('click', () => {
+            hideFoodPreview();
+        });
+
+        // Ручний ввід
+        document.getElementById('btn-toggle-manual').addEventListener('click', () => {
+            document.getElementById('manual-food-panel').classList.toggle('hidden');
+        });
+
+        // Перемикання днів через календар
+        document.getElementById('week-calendar-grid').addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-cal-date]');
+            if (!btn) return;
+            currentDateStr = btn.dataset.calDate;
+            renderAll();
+            // Автоматично розгортаємо список страв при натисканні на день
+            const list = document.getElementById('detail-foods-list');
+            const arrow = document.getElementById('detail-foods-arrow');
+            if (list) list.classList.remove('hidden');
+            if (arrow) arrow.style.transform = 'rotate(180deg)';
+        });
+
+        // Дії у списку записів за день: розгортання складу, зміна грамів інгредієнтів, видалення страви
+        document.getElementById('food-log-list').addEventListener('click', (e) => {
+            const toggleBtn = e.target.closest('button[data-toggle-ing]');
+            if (toggleBtn) {
+                const idx = toggleBtn.dataset.toggleIng;
+                const panel = document.getElementById(`ing-panel-${idx}`);
+                if (panel) panel.classList.toggle('hidden');
+                return;
+            }
+
+            const adjBtn = e.target.closest('button[data-ing-idx]');
+            if (adjBtn) {
+                const foodIdx = parseInt(adjBtn.dataset.foodIdx, 10);
+                const ingIdx = parseInt(adjBtn.dataset.ingIdx, 10);
+                const delta = parseInt(adjBtn.dataset.delta, 10);
+                adjustIngredientGrams(foodIdx, ingIdx, delta);
+                return;
+            }
+
+            const delBtn = e.target.closest('button[data-del-idx]');
+            if (delBtn) {
+                const idx = parseInt(delBtn.dataset.delIdx, 10);
+                const day = getDayData(currentDateStr);
+                if (day.foods[idx]) {
+                    day.foods.splice(idx, 1);
+                    saveDays();
+                    renderAll();
+                    showToast('Запис видалено');
+                }
+            }
+        });
+
+        document.getElementById('btn-week-today').addEventListener('click', () => {
+            calendarOffsetWeeks = 0;
+            currentDateStr = getTodayStr();
+            renderAll();
+        });
+
+        // Перегортання тижнів стрілками на 7 днів
+        document.getElementById('btn-week-prev').addEventListener('click', () => {
+            calendarOffsetWeeks++;
+            renderWeekCalendar();
+        });
+
+        document.getElementById('btn-week-next').addEventListener('click', () => {
+            if (calendarOffsetWeeks > 0) {
+                calendarOffsetWeeks--;
+                renderWeekCalendar();
+            }
+        });
+
+        // Повний календар на місяць
+        const monthCalModal = document.getElementById('month-cal-modal');
+        function renderMonthCalendar() {
+            const titleEl = document.getElementById('month-cal-title');
+            const grid = document.getElementById('month-cal-grid');
+            if (!titleEl || !grid) return;
+
+            const monthDate = new Date(monthCalYear, monthCalMonth, 1);
+            titleEl.textContent = monthDate.toLocaleDateString('uk-UA', { month: 'long', year: 'numeric' });
+            grid.innerHTML = '';
+
+            // Зсув для тижня з понеділка (0 = Пн, ..., 6 = Нд)
+            const firstDayJs = monthDate.getDay();
+            const startOffset = (firstDayJs + 6) % 7;
+            const daysInMonth = new Date(monthCalYear, monthCalMonth + 1, 0).getDate();
+            const todayStr = getTodayStr();
+            const baseGoal = Number(profile.baseGoal) || 1770;
+
+            for (let i = 0; i < startOffset; i++) {
+                const empty = document.createElement('div');
+                grid.appendChild(empty);
+            }
+
+            for (let dayNum = 1; dayNum <= daysInMonth; dayNum++) {
+                const d = new Date(monthCalYear, monthCalMonth, dayNum);
+                const dStr = formatDateStr(d);
+                const data = allDays[dStr] || { foods: [], water: 0, steps: 0 };
+                const consumed = (data.foods || []).reduce((s, item) => s + (Number(item.kcal) || 0), 0);
+                const allowed = baseGoal + calcStepBonus(data.steps || 0) + (Number(data.extraBurned) || 0);
+                const hasData = consumed > 0;
+                const isSelected = dStr === currentDateStr;
+                const isToday = dStr === todayStr;
+
+                let zoneClasses = 'bg-bgInput border-neutral-800 text-neutral-300';
+                if (hasData) {
+                    zoneClasses = (allowed - consumed >= 0)
+                        ? 'bg-green-500/15 border-green-500/40 text-accent'
+                        : 'bg-red-500/15 border-red-500/40 text-red-400';
+                }
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.dataset.monthDate = dStr;
+                btn.className = `h-10 rounded-xl border text-xs font-semibold transition active:scale-95 flex flex-col items-center justify-center ${zoneClasses} ${isSelected ? 'ring-2 ring-white/90' : (isToday ? 'ring-1 ring-accent/60' : '')}`;
+                btn.innerHTML = `<span>${dayNum}</span>`;
+                grid.appendChild(btn);
+            }
+        }
+
+        document.getElementById('btn-open-month-cal').addEventListener('click', () => {
+            const cur = parseDateStr(currentDateStr);
+            monthCalYear = cur.getFullYear();
+            monthCalMonth = cur.getMonth();
+            renderMonthCalendar();
+            monthCalModal.classList.remove('hidden');
+            monthCalModal.classList.add('flex');
+        });
+
+        document.getElementById('btn-close-month-cal').addEventListener('click', () => {
+            monthCalModal.classList.add('hidden');
+            monthCalModal.classList.remove('flex');
+        });
+
+        monthCalModal.addEventListener('click', (e) => {
+            if (e.target === monthCalModal) {
+                monthCalModal.classList.add('hidden');
+                monthCalModal.classList.remove('flex');
+            }
+        });
+
+        document.getElementById('btn-month-prev').addEventListener('click', () => {
+            monthCalMonth--;
+            if (monthCalMonth < 0) {
+                monthCalMonth = 11;
+                monthCalYear--;
+            }
+            renderMonthCalendar();
+        });
+
+        document.getElementById('btn-month-next').addEventListener('click', () => {
+            monthCalMonth++;
+            if (monthCalMonth > 11) {
+                monthCalMonth = 0;
+                monthCalYear++;
+            }
+            renderMonthCalendar();
+        });
+
+        document.getElementById('btn-month-today').addEventListener('click', () => {
+            const today = new Date();
+            currentDateStr = formatDateStr(today);
+            calendarOffsetWeeks = 0;
+            monthCalYear = today.getFullYear();
+            monthCalMonth = today.getMonth();
+            monthCalModal.classList.add('hidden');
+            monthCalModal.classList.remove('flex');
+            renderAll();
+        });
+
+        document.getElementById('month-cal-grid').addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-month-date]');
+            if (!btn) return;
+            currentDateStr = btn.dataset.monthDate;
+            // Синхронізуємо 7-денну стрічку під обраний день
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const selected = parseDateStr(currentDateStr);
+            const diffDays = Math.floor((today - selected) / (1000 * 60 * 60 * 24));
+            calendarOffsetWeeks = diffDays > 6 ? Math.floor(diffDays / 7) : 0;
+
+            monthCalModal.classList.add('hidden');
+            monthCalModal.classList.remove('flex');
+            renderAll();
+        });
+
+        // Вода
+        document.querySelectorAll('.water-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const delta = parseInt(btn.getAttribute('data-water'), 10);
+                const day = getDayData(currentDateStr);
+                day.water = Math.max(0, day.water + delta);
+                saveDays();
+                renderAll();
+            });
+        });
+
+        // Кроки
+        document.getElementById('steps-input').addEventListener('input', (e) => {
+            const val = Math.max(0, parseInt(e.target.value, 10) || 0);
+            getDayData(currentDateStr).steps = val;
+            saveDays();
+            renderAll();
+        });
+
+        // Інші вправи (спалені ккал)
+        document.getElementById('extra-burned-input').addEventListener('input', (e) => {
+            const val = Math.max(0, parseInt(e.target.value, 10) || 0);
+            getDayData(currentDateStr).extraBurned = val;
+            saveDays();
+            renderAll();
+        });
+
+        // Очистити день (подвійне натискання без alert/confirm)
+        document.getElementById('btn-reset-day').addEventListener('click', (e) => {
+            const btn = e.currentTarget;
+            if (!confirmResetPending) {
+                confirmResetPending = true;
+                btn.textContent = 'Натисни ще раз для очищення';
+                btn.classList.add('text-red-400');
+                clearTimeout(confirmResetTimer);
+                confirmResetTimer = setTimeout(() => {
+                    confirmResetPending = false;
+                    btn.textContent = 'Очистити цей день';
+                    btn.classList.remove('text-red-400');
+                }, 3000);
+            } else {
+                confirmResetPending = false;
+                clearTimeout(confirmResetTimer);
+                btn.textContent = 'Очистити цей день';
+                btn.classList.remove('text-red-400');
+                allDays[currentDateStr] = { foods: [], water: 0, steps: 0, extraBurned: 0 };
+                saveDays();
+                renderAll();
+                showToast('День очищено');
+            }
+        });
+
+        // Профіль
+        const profileModal = document.getElementById('profile-modal');
+        document.getElementById('btn-open-profile').addEventListener('click', () => {
+            document.getElementById('prof-gender').value = profile.gender;
+            document.getElementById('prof-age').value = profile.age;
+            document.getElementById('prof-height').value = profile.height;
+            document.getElementById('prof-weight').value = profile.weight;
+            document.getElementById('prof-target-weight').value = profile.targetWeight || 80;
+            document.getElementById('prof-base-goal').value = profile.baseGoal;
+            document.getElementById('prof-water-goal').value = profile.waterGoal;
+            document.getElementById('prof-api-key').value = profile.geminiApiKey || '';
+            profileModal.classList.remove('hidden');
+            profileModal.classList.add('flex');
+        });
+
+        document.getElementById('btn-close-profile').addEventListener('click', () => {
+            profileModal.classList.add('hidden');
+            profileModal.classList.remove('flex');
+        });
+
+        document.getElementById('btn-auto-calc-bmr').addEventListener('click', () => {
+            const g = document.getElementById('prof-gender').value;
+            const age = Number(document.getElementById('prof-age').value) || 36;
+            const h = Number(document.getElementById('prof-height').value) || 177;
+            const w = Number(document.getElementById('prof-weight').value) || 88;
+            // Формула Міффліна-Сан-Жеора * 1.2 (базова активність без кроків) * 0.8 (дефіцит 20%)
+            const bmr = g === 'male'
+                ? (10 * w + 6.25 * h - 5 * age + 5)
+                : (10 * w + 6.25 * h - 5 * age - 161);
+            const deficit = Math.round(bmr * 1.2 * 0.8);
+            document.getElementById('prof-base-goal').value = deficit;
+            showToast(`Розраховано: ${deficit} ккал (дефіцит 20%)`);
+        });
+
+        document.getElementById('btn-save-profile').addEventListener('click', () => {
+            profile.gender = document.getElementById('prof-gender').value;
+            profile.age = Number(document.getElementById('prof-age').value) || 36;
+            profile.height = Number(document.getElementById('prof-height').value) || 177;
+            profile.weight = Number(document.getElementById('prof-weight').value) || 88;
+            profile.targetWeight = Number(document.getElementById('prof-target-weight').value) || 80;
+            if (!profile.startWeight) profile.startWeight = profile.weight;
+            profile.baseGoal = Number(document.getElementById('prof-base-goal').value) || 1770;
+            profile.waterGoal = Number(document.getElementById('prof-water-goal').value) || 2000;
+            profile.geminiApiKey = (document.getElementById('prof-api-key').value || '').trim();
+            saveProfile();
+            profileModal.classList.add('hidden');
+            profileModal.classList.remove('flex');
+            renderAll();
+            showToast('Профіль оновлено');
+        });
+
+        // Експорт даних у JSON-файл
+        document.getElementById('btn-export-data').addEventListener('click', () => {
+            try {
+                const backup = {
+                    version: 1,
+                    exportedAt: new Date().toISOString(),
+                    profile,
+                    allDays
+                };
+                const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `calorie-tracker-backup-${getTodayStr()}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                showToast('Копію збережено у Файли');
+            } catch {
+                showToast('Не вдалося створити копію');
+            }
+        });
+
+        // Імпорт даних із JSON-файлу
+        document.getElementById('import-data-input').addEventListener('change', (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                try {
+                    const data = JSON.parse(String(reader.result));
+                    if (data.profile && typeof data.profile === 'object') {
+                        profile = { ...DEFAULT_PROFILE, ...data.profile };
+                        saveProfile();
+                    }
+                    if (data.allDays && typeof data.allDays === 'object') {
+                        allDays = data.allDays;
+                        saveDays();
+                    }
+                    profileModal.classList.add('hidden');
+                    profileModal.classList.remove('flex');
+                    renderAll();
+                    showToast('Дані успішно відновлено!');
+                } catch {
+                    showToast('Помилка: некоректний файл копії');
+                } finally {
+                    e.target.value = '';
+                }
+            };
+            reader.readAsText(file);
+        });
+
+        // Початковий рендер
+        renderAll();
+    </script>
+</body>
+</html>
